@@ -24,6 +24,7 @@ func TestTryCatchBlock_Do(t *testing.T) {
 		catchHandler   func(error)
 		finallyHandler func()
 		shouldPanic    bool
+		expectedPanic  any
 	}{
 		{
 			name: "No error",
@@ -81,6 +82,7 @@ func TestTryCatchBlock_Do(t *testing.T) {
 			},
 			finallyHandler: func() { finallyCalledNested = true },
 			shouldPanic:    true,
+			expectedPanic:  "panic in catch",
 		},
 		{
 			name: "Finally executes after panic",
@@ -172,7 +174,7 @@ func TestTryCatchBlock_Do(t *testing.T) {
 				Finally(testCase.finallyHandler)
 
 			if testCase.shouldPanic {
-				assert.Panics(t, func() { tryCatch.Do() })
+				assert.PanicsWithValue(t, testCase.expectedPanic, func() { tryCatch.Do() })
 				if testCase.name == "Nested panic in catch" {
 					assert.True(t, finallyCalledNested, "finally should run even when catch panics")
 				}
@@ -396,9 +398,7 @@ func TestTryCatchBlock_FinallyPanic(t *testing.T) {
 				panic("panic in finally")
 			})
 
-		assert.Panics(t, func() {
-			tryCatch.Do()
-		})
+		assert.PanicsWithValue(t, "panic in finally", func() { tryCatch.Do() })
 	})
 
 	t.Run("Finally panic with error in try", func(t *testing.T) {
@@ -412,9 +412,7 @@ func TestTryCatchBlock_FinallyPanic(t *testing.T) {
 				panic("panic in finally")
 			})
 
-		assert.Panics(t, func() {
-			tryCatch.Do()
-		})
+		assert.PanicsWithValue(t, "panic in finally", func() { tryCatch.Do() })
 	})
 
 	t.Run("Finally panic after catch panic", func(t *testing.T) {
@@ -429,9 +427,7 @@ func TestTryCatchBlock_FinallyPanic(t *testing.T) {
 				panic("panic in finally")
 			})
 
-		assert.Panics(t, func() {
-			tryCatch.Do()
-		})
+		assert.PanicsWithValue(t, "panic in finally", func() { tryCatch.Do() })
 	})
 }
 
