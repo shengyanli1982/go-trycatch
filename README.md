@@ -85,6 +85,8 @@ func (tc *TryCatchBlock) Reset()
 func (tc *TryCatchBlock) Do() error
 ```
 
+If both `Try` and `TryCtx` are set, `Try` takes precedence and `tryCtx` is ignored.
+
 ### Options
 
 | Option             | Description                                                                                                             |
