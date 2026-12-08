@@ -23,13 +23,13 @@ func catchGuard(fn func(error), err error) (panicVal any) {
 
 // TryCatchBlock 实现 try-catch-finally 错误处理模式
 type TryCatchBlock struct {
-	try     func() error              // 待执行的函数，可能返回错误
+	try     func() error                // 待执行的函数，可能返回错误
 	tryCtx  func(context.Context) error // 上下文感知的 try 函数，与 try 互斥
-	catch   func(error)               // 错误处理函数
-	finally func()                    // 清理函数，在所有情况下都会执行
-	ctx     context.Context           // 用于取消和超时的上下文
-	hooks   Hooks                     // 监控执行的钩子
-	name    string                    // 块的名称标识符
+	catch   func(error)                 // 错误处理函数
+	finally func()                      // 清理函数，在所有情况下都会执行
+	ctx     context.Context             // 用于取消和超时的上下文
+	hooks   Hooks                       // 监控执行的钩子
+	name    string                      // 块的名称标识符
 }
 
 // New 返回一个 TryCatchBlock 实例

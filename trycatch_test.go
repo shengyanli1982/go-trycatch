@@ -57,8 +57,8 @@ func TestTryCatchBlock_Do(t *testing.T) {
 			finallyHandler: nil,
 		},
 		{
-			name:        "Finally function",
-			tryFunction: func() error { return nil },
+			name:         "Finally function",
+			tryFunction:  func() error { return nil },
 			catchHandler: nil,
 			finallyHandler: func() {
 				finallyCalled = true
@@ -467,7 +467,7 @@ func TestTryCatchBlock_Do_PanicWithErrorType(t *testing.T) {
 func TestTryCatchBlock_Reset_ClearsAllFields(t *testing.T) {
 	tc := New()
 	tc.name = "my-block"
-	tc.hooks = Hooks{OnTryStart: func() {}, OnTryEnd: func(error) {}, OnCatch: func(error){}, OnFinally: func(){}}
+	tc.hooks = Hooks{OnTryStart: func() {}, OnTryEnd: func(error) {}, OnCatch: func(error) {}, OnFinally: func() {}}
 	tc.ctx = context.Background()
 	tc.Try(func() error { return nil }).
 		Catch(func(error) {}).
