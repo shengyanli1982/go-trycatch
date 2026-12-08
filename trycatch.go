@@ -13,18 +13,27 @@ type stringError struct {
 
 func (e stringError) Error() string { return e.msg }
 
-// catchGuard 在隔离环境中执行 catch 函数，捕获 catch 内部的 panic 并返回。
-// 返回 nil 表示 catch 正常执行完毕；返回非 nil 表示 catch 发生了 panic。
-func catchGuard(fn func(error), err error) (panicVal any) {
+// guardErr 在隔离环境中执行 func(error) 形态的回调（catch/OnCatch/OnTryEnd），
+// 捕获回调内部的 panic 并返回其原始值（DP1/DP5：guard 直接传函数值，禁止调用点闭包包裹）。
+// 返回 nil 表示回调正常执行完毕；返回非 nil 表示回调发生了 panic。
+func guardErr(fn func(error), err error) (panicVal any) {
 	defer func() { panicVal = recover() }()
 	fn(err)
+	return
+}
+
+// guardVoid 在隔离环境中执行 func() 形态的回调（OnFinally），与 guardErr 同构（DP5）。
+// 返回 nil 表示回调正常执行完毕；返回非 nil 表示回调发生了 panic（原始值）。
+func guardVoid(fn func()) (panicVal any) {
+	defer func() { panicVal = recover() }()
+	fn()
 	return
 }
 
 // TryCatchBlock 实现 try-catch-finally 错误处理模式
 type TryCatchBlock struct {
 	try     func() error                // 待执行的函数，可能返回错误
-	tryCtx  func(context.Context) error // 上下文感知的 try 函数，与 try 互斥
+	tryCtx  func(context.Context) error // 上下文感知的 try 函数；同时设置时 Try 优先，tryCtx 被忽略
 	catch   func(error)                 // 错误处理函数
 	finally func()                      // 清理函数，在所有情况下都会执行
 	ctx     context.Context             // 用于取消和超时的上下文
@@ -55,7 +64,7 @@ func (tc *TryCatchBlock) Try(try func() error) *TryCatchBlock {
 	return tc
 }
 
-// TryCtx 设置上下文感知的 try 函数，与 Try 互斥
+// TryCtx 设置上下文感知的 try 函数；与 Try 同时设置时 Try 优先，tryCtx 被忽略
 func (tc *TryCatchBlock) TryCtx(try func(context.Context) error) *TryCatchBlock {
 	tc.tryCtx = try
 	return tc
@@ -77,10 +86,12 @@ func (tc *TryCatchBlock) Finally(finally func()) *TryCatchBlock {
 // 返回 try 返回的错误或 panic 转换的错误
 func (tc *TryCatchBlock) Do() (err error) {
 	var (
-		ctxCancelled  bool
-		catchCalled   bool
-		catchPanicErr any
-		returnedErr   error
+		ctxCancelled bool
+		catchCalled  bool
+		// pendingPanic 记录待重抛的 panic 原值（原 catchPanicErr 更名，语义扩展）：
+		// 首个 hook panic 或 catch panic，catch 优先（DP4 赋值纪律）；finally 后经既有重抛点传播。
+		pendingPanic any
+		returnedErr  error
 	)
 
 	defer func() {
@@ -99,10 +110,16 @@ func (tc *TryCatchBlock) Do() (err error) {
 				panicErr = stringError{fmt.Sprintf("%v", v)}
 			}
 			if tc.hooks.OnCatch != nil {
-				tc.hooks.OnCatch(panicErr)
+				p := guardErr(tc.hooks.OnCatch, panicErr)
+				if p != nil && pendingPanic == nil {
+					pendingPanic = p // hook panic：时序首个胜出（DP4）
+				}
 			}
 			if tc.catch != nil && !catchCalled {
-				catchPanicErr = catchGuard(tc.catch, panicErr)
+				p := guardErr(tc.catch, panicErr)
+				if p != nil {
+					pendingPanic = p // catch panic：无条件覆盖 hook panic（DP4，README:197 承诺优先）
+				}
 			}
 			returnedErr = panicErr
 			err = panicErr
@@ -111,24 +128,33 @@ func (tc *TryCatchBlock) Do() (err error) {
 			if returnedErr != nil && tc.catch != nil {
 				catchCalled = true
 				if tc.hooks.OnCatch != nil {
-					tc.hooks.OnCatch(returnedErr)
+					p := guardErr(tc.hooks.OnCatch, returnedErr)
+					if p != nil && pendingPanic == nil {
+						pendingPanic = p // hook panic：时序首个胜出（DP4）
+					}
 				}
-				catchPanicErr = catchGuard(tc.catch, returnedErr)
+				p := guardErr(tc.catch, returnedErr)
+				if p != nil {
+					pendingPanic = p // catch panic：无条件覆盖 hook panic（DP4，README:197 承诺优先）
+				}
 			}
 			err = returnedErr
 		}
 
-		// finally 始终执行（catch panic 已被 catchGuard 隔离）
+		// finally 始终执行（hook panic 与 catch panic 均已被 guard 隔离记入 pendingPanic）
 		if tc.hooks.OnFinally != nil {
-			tc.hooks.OnFinally()
+			p := guardVoid(tc.hooks.OnFinally)
+			if p != nil && pendingPanic == nil {
+				pendingPanic = p // hook panic：时序首个胜出（DP4）
+			}
 		}
 		if tc.finally != nil {
-			tc.finally()
+			tc.finally() // 不 guard（DP3-F1：原生传播，遮蔽一切 pending 重抛）
 		}
 
-		// 如果 catch 产生了 panic，向上传播
-		if catchPanicErr != nil {
-			panic(catchPanicErr)
+		// 存在 pending panic（catch panic 或时序首个 hook panic）时，finally 之后重抛原值（DP1/DP4）
+		if pendingPanic != nil {
+			panic(pendingPanic)
 		}
 	}()
 
@@ -163,9 +189,12 @@ func (tc *TryCatchBlock) Do() (err error) {
 		returnedErr = tc.tryCtx(ctx)
 	}
 
-	// 执行 OnTryEnd 钩子
+	// 执行 OnTryEnd 钩子（call-site guard，DP2：panic 被隔离不流入 defer，try 原始 error 保全送达 catch）
 	if tc.hooks.OnTryEnd != nil {
-		tc.hooks.OnTryEnd(returnedErr)
+		p := guardErr(tc.hooks.OnTryEnd, returnedErr)
+		if p != nil && pendingPanic == nil {
+			pendingPanic = p // 此刻 pendingPanic 必为 nil（无更早记录点）；hook panic 时序首个胜出（DP4）
+		}
 	}
 
 	return
