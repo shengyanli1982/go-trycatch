@@ -16,5 +16,7 @@ jobs:
               with:
                   go-version: "${{ matrix.go-version }}"
             - uses: actions/checkout@v3
+            - name: Vet
+              run: go vet ./...
             - name: Test
               run: go test -v ./...
