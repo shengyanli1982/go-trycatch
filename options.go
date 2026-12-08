@@ -29,7 +29,7 @@ func WithContext(ctx context.Context) Option {
 type Hooks struct {
 	OnTryStart func()      // 在 try 执行前调用
 	OnTryEnd   func(error) // 在 try 执行后调用，传入错误结果
-	OnCatch    func(error) // 在 catch 执行时调用。栈捕获指引：回调内可用 runtime.Stack（建议预分配 64KB 缓冲）或 debug.Stack() 捕获 panic 发生点的调用栈，用于日志上报；该能力已在 go1.21.13 与 go1.26.11 × darwin/arm64 经测试实证，跨平台行为由 CI 矩阵持续验证
+	OnCatch    func(error) // 在 catch 执行时调用。栈捕获指引：回调内可用 runtime.Stack（建议预分配 64KB 缓冲）或 debug.Stack() 捕获 panic 发生点的调用栈，用于日志上报；该能力已在 go1.21.13 与 go1.26.11 × darwin/arm64 经测试实证；CI 矩阵持续验证范围为 go1.21–go1.25 × linux/macos/windows
 	OnFinally  func()      // 在 finally 执行时调用
 }
 

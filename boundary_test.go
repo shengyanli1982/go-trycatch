@@ -42,6 +42,8 @@ package gotrycatch
 // 交付态（TDD RED，T04 翻转）: 修复行 R4-R12 与新定义行 R16/R16b/R16c 对应测试在修复前代码上
 // FAIL（RED 为预期交付态，禁止改断言迁就现状）；维持/锁定行 R1d/R2/R3/R13/R14/R15/R17-R21 +
 // I6 + I7 四项 PASS。
+// 最终态（T04/dc059f6 修复后）: 全部矩阵行 GREEN，上述"交付态"为 TDD RED 阶段的历史描述；
+// 文中"修复前缺陷"措辞均为对修复后行为的回归锁。
 //
 // 断言纪律（C2）: panic 值一律 assert.PanicsWithValue 精确锁定（期望值均为本文件内实测构造值
 // 或 2026-12-08 双工具链实测锚定值）；栈断言宽松包含式；禁止裸 assert.Panics。
@@ -63,7 +65,7 @@ import (
 // TestHookPanic_OnCatch_PanicPath_FinallyStillRuns 锁定矩阵 R7（N1 主场景，修复行 → RED）。
 // R7: try panic(T) + OnCatch panic(P_h)
 // → try ✓(panic T) / catch ✓(T') / OnF ✓ / fin ✓ / Do() panic(P_h)。
-// 现状缺陷: OnCatch 在 defer 体内未隔离，其 panic 使 catch/OnFinally/finally 全部跳过。
+// 修复前缺陷（已修复，本测试为回归锁）: OnCatch 在 defer 体内未隔离，其 panic 使 catch/OnFinally/finally 全部跳过。
 func TestHookPanic_OnCatch_PanicPath_FinallyStillRuns(t *testing.T) {
 	var caught error
 	finallyCalled := false
@@ -78,7 +80,7 @@ func TestHookPanic_OnCatch_PanicPath_FinallyStillRuns(t *testing.T) {
 			Finally(func() { finallyCalled = true }).
 			Do()
 	})
-	// T' = stringError{原字符串}（trycatch.go:96-97 实读）；现状 caught=nil（catch 被跳过）
+	// T' = stringError{原字符串}（Do() panic 转换 switch 的 case string 分支实读）；修复前 caught=nil（catch 被跳过，现已修复）
 	assert.EqualError(t, caught, "boom-in-try", "R7: catch must receive converted try panic T'")
 	assert.True(t, finallyCalled, "R7: user finally must still run when OnCatch panics")
 	assert.True(t, onFinallyCalled, "R7: OnFinally must still run when OnCatch panics")
@@ -87,7 +89,7 @@ func TestHookPanic_OnCatch_PanicPath_FinallyStillRuns(t *testing.T) {
 // TestHookPanic_OnFinally_UserFinallyStillRuns 锁定矩阵 R9（N2 主场景，修复行 → RED）。
 // R9: OnFinally panic(P_h) @ 成功路径
 // → try ✓(nil) / catch ✗ / OnF ✓(panic 被 guard) / fin ✓ / Do() panic(P_h)。
-// 现状缺陷: OnFinally 未隔离，其 panic 使用户 finally 被跳过。
+// 修复前缺陷（已修复，本测试为回归锁）: OnFinally 未隔离，其 panic 使用户 finally 被跳过。
 func TestHookPanic_OnFinally_UserFinallyStillRuns(t *testing.T) {
 	finallyCalled := false
 	catchCalled := false
@@ -107,7 +109,7 @@ func TestHookPanic_OnFinally_UserFinallyStillRuns(t *testing.T) {
 // TestHookPanic_OnTryEnd_PreservesTryError 锁定矩阵 R5（N3 主场景）+ R6（B1 已签署偏离），修复行 → RED。
 // 断言形态按 spec §6.8(a) P3 更新: catch 实参 errors.Is(sentinel) + PanicsWithValue(hook 原值)，
 // 不再断言 Do() 返回值（修复后 Do() 以 panic 结束）。
-// 现状缺陷: OnTryEnd panic 流入 defer panic 分支，try 原始 error 被 P' 覆盖丢弃，Do() 返回 P'。
+// 修复前缺陷（已修复，本测试为回归锁）: OnTryEnd panic 流入 defer panic 分支，try 原始 error 被 P' 覆盖丢弃，Do() 返回 P'。
 func TestHookPanic_OnTryEnd_PreservesTryError(t *testing.T) {
 	t.Run("R5_TryErrorDeliveredToCatch", func(t *testing.T) {
 		// R5: OnTryEnd panic(P)，try 已返回 E≠nil，catch 存在
@@ -152,7 +154,8 @@ func TestHookPanic_OnTryEnd_PreservesTryError(t *testing.T) {
 // TestFinallyPanic_MasksCatchPanic_NativeSemantics 锁定矩阵 R15（F1/DP3，语义锁定行 → 交付态 PASS）。
 // R15: catch panic(P_c) + finally panic(P_f) → panic(P_f)——finally 活体 panic 按原生 Go 语义
 // 遮蔽 pending 的 P_c 重抛。注意: 这是文档化契约而非缺陷（修复前后行为一致，不计入 RED）。
-// panic 值 "panic in finally" 与存量锁定点 trycatch_test.go:432（T01 已升级）互证。
+// panic 值 "panic in finally" 与存量锁定点 trycatch_test.go 的 TestTryCatchBlock_FinallyPanic
+// /「Finally panic after catch panic」子测试（T01 已升级）互证。
 func TestFinallyPanic_MasksCatchPanic_NativeSemantics(t *testing.T) {
 	catchCalled := false
 	onFinallyCalled := false
@@ -263,7 +266,7 @@ func TestSemantics_OnTryStartPanic_CatchPanic_RethrowsCatchValue(t *testing.T) {
 // TestSemantics_OnTryStartPanic_OnCatchPanic_Isolated 锁定矩阵 R4（修复行 → RED）。
 // R4: OnTryStart panic(P) + OnCatch panic(P_h)
 // → try ✗ / catch ✓(P')（P_h 被 guard 记录）/ OnF ✓ / fin ✓ / panic(P_h)（err=P' 被重抛覆盖）。
-// 现状缺陷: OnCatch 未隔离，P_h 直接逃逸，catch/OnFinally/finally 全跳过。
+// 修复前缺陷（已修复，本测试为回归锁）: OnCatch 未隔离，P_h 直接逃逸，catch/OnFinally/finally 全跳过。
 func TestSemantics_OnTryStartPanic_OnCatchPanic_Isolated(t *testing.T) {
 	tryCalled := false
 	var caught error
@@ -289,7 +292,7 @@ func TestSemantics_OnTryStartPanic_OnCatchPanic_Isolated(t *testing.T) {
 // TestSemantics_OnCatchPanic_ErrorPath_CatchStillCalled 锁定矩阵 R8（N1 扩展，修复行 → RED）。
 // R8: OnCatch panic(P_h) @ error 路径（try 返回 E）
 // → try ✓(E) / catch ✓(E) / OnF ✓ / fin ✓ / panic(P_h)。
-// 现状缺陷: error 路径 OnCatch（trycatch.go:114）未隔离，其 panic 连 catch 都跳过。
+// 修复前缺陷（已修复，本测试为回归锁）: error 路径 OnCatch（Do() 正常路径分支的 OnCatch guard）未隔离，其 panic 连 catch 都跳过。
 func TestSemantics_OnCatchPanic_ErrorPath_CatchStillCalled(t *testing.T) {
 	sentinel := errors.New("try error r8")
 	var caught error
@@ -313,7 +316,7 @@ func TestSemantics_OnCatchPanic_ErrorPath_CatchStillCalled(t *testing.T) {
 // TestSemantics_OnFinallyPanic_ErrorPath 锁定矩阵 R10（修复行 → RED）。
 // R10: OnFinally panic(P_h) @ error 路径（E≠nil，catch 正常）
 // → try ✓(E) / catch ✓(E) / OnF ✓(guard) / fin ✓ / panic(P_h)（E 已送达 catch）。
-// 现状缺陷: OnFinally 未隔离，finally 被跳过。
+// 修复前缺陷（已修复，本测试为回归锁）: OnFinally 未隔离，finally 被跳过。
 func TestSemantics_OnFinallyPanic_ErrorPath(t *testing.T) {
 	sentinel := errors.New("try error r10")
 	var caught error
@@ -353,7 +356,7 @@ func TestSemantics_OnFinallyPanic_PanicPath(t *testing.T) {
 // TestSemantics_OnFinallyPanic_CtxCancelPath 锁定矩阵 R12（修复行 → RED）。
 // R12: OnFinally panic(P_h) @ ctx-cancel 路径
 // → try ✗ / catch ✗ / OnF ✓(guard) / fin ✓ / panic(P_h)。
-// 现状缺陷: finally 被跳过。
+// 修复前缺陷（已修复，本测试为回归锁）: finally 被跳过。
 func TestSemantics_OnFinallyPanic_CtxCancelPath(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -425,7 +428,7 @@ func TestSemantics_FinallyPanic_NativePropagation(t *testing.T) {
 // TestSemantics_HookAndCatchPanic_CatchWins 锁定矩阵 R16（新定义行，DP4 → RED）。
 // R16: hook panic(P_h，任一记录点) + catch panic(P_c) → panic(P_c)——catch 覆盖 hook（承诺优先）。
 // 赋值纪律（DP4）: hook 记录条件式（pendingPanic==nil 才写），catch 记录无条件式（覆盖）。
-// 现状缺陷: OnCatch panic 未隔离直接逃逸，catch 根本不被调用，P_c 无从产生。
+// 修复前缺陷（已修复，本测试为回归锁）: OnCatch panic 未隔离直接逃逸，catch 根本不被调用，P_c 无从产生。
 func TestSemantics_HookAndCatchPanic_CatchWins(t *testing.T) {
 	sentinel := errors.New("try error r16")
 	catchCalled := false
@@ -452,7 +455,7 @@ func TestSemantics_HookAndCatchPanic_CatchWins(t *testing.T) {
 // TestSemantics_TwoHookPanics_FirstWins 锁定矩阵 R16b（新定义行，DP4 → RED）。
 // R16b: hook panic ×2（OnTryEnd P1 + OnFinally P2）→ panic(P1)——时序首个胜出，P2 被抑制
 // （文档化: 多 hook 缺陷仅传播首个）。本用例路径: try 成功 → catch ✗ / OnF ✓(guard) / fin ✓。
-// 现状缺陷（2026-12-08 实测）: OnTryEnd P1 流入 defer，OnFinally P2 未隔离直接逃逸（后发者胜出）且 finally 跳过。
+// 修复前缺陷（2026-12-08 实测；已修复，本测试为回归锁）: OnTryEnd P1 流入 defer，OnFinally P2 未隔离直接逃逸（后发者胜出）且 finally 跳过。
 func TestSemantics_TwoHookPanics_FirstWins(t *testing.T) {
 	onFinallyCalled := false
 	finallyCalled := false
@@ -475,7 +478,7 @@ func TestSemantics_TwoHookPanics_FirstWins(t *testing.T) {
 // TestSemantics_PendingPanic_FinallyPanicWins 锁定矩阵 R16c（新定义行，F1 推论 → RED）。
 // R16c: hook panic(P_h) pending + finally panic(P_f) → panic(P_f)——F1 覆盖一切 pending 重抛。
 // 本用例选 hook pending 变体（catch pending 变体已由 R15 锁定）。
-// 现状缺陷（2026-12-08 实测）: OnCatch P_h 未隔离直接逃逸，catch 与 finally 均不执行，传播 P_h 而非 P_f。
+// 修复前缺陷（2026-12-08 实测；已修复，本测试为回归锁）: OnCatch P_h 未隔离直接逃逸，catch 与 finally 均不执行，传播 P_h 而非 P_f。
 func TestSemantics_PendingPanic_FinallyPanicWins(t *testing.T) {
 	sentinel := errors.New("try error r16c")
 	catchCalled := false
@@ -604,7 +607,7 @@ func TestSemantics_TryAndTryCtxBothSet_TryWins(t *testing.T) {
 }
 
 // TestSemantics_PanicInt_DefaultConversionText 锁定 I7-②（R21 族，§11 I7-③ 行为锁 → PASS）。
-// panic(int) → default 分支 stringError{fmt.Sprintf("%v", v)}（trycatch.go:98-99 实读）；
+// panic(int) → default 分支 stringError{fmt.Sprintf("%v", v)}（Do() panic 转换 switch 的 default 分支实读）；
 // 期望文本为实测值（2026-12-08 双工具链实测 = "42"）。
 func TestSemantics_PanicInt_DefaultConversionText(t *testing.T) {
 	var caught error

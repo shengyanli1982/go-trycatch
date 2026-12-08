@@ -118,7 +118,7 @@ func (tc *TryCatchBlock) Do() (err error) {
 			if tc.catch != nil && !catchCalled {
 				p := guardErr(tc.catch, panicErr)
 				if p != nil {
-					pendingPanic = p // catch panic：无条件覆盖 hook panic（DP4，README:197 承诺优先）
+					pendingPanic = p // catch panic：无条件覆盖 hook panic（DP4，README "Re-throw priority" 承诺优先）
 				}
 			}
 			returnedErr = panicErr
@@ -135,7 +135,7 @@ func (tc *TryCatchBlock) Do() (err error) {
 				}
 				p := guardErr(tc.catch, returnedErr)
 				if p != nil {
-					pendingPanic = p // catch panic：无条件覆盖 hook panic（DP4，README:197 承诺优先）
+					pendingPanic = p // catch panic：无条件覆盖 hook panic（DP4，README "Re-throw priority" 承诺优先）
 				}
 			}
 			err = returnedErr

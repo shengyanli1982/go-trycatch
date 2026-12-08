@@ -15,7 +15,9 @@
 //
 // # 快速上手
 //
-//	err := gotrycatch.New().
+// 示例统一使用 import 别名 gtc（即 `import gtc "github.com/shengyanli1982/go-trycatch"`，与 README 同款）：
+//
+//	err := gtc.New().
 //	    Try(func() error {
 //	        return errors.New("something went wrong")
 //	    }).

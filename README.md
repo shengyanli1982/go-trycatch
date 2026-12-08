@@ -191,8 +191,8 @@ gtc.New().
     Do()
 ```
 
-Capturing the stack from `OnCatch` is verified by tests on go1.21.13 and go1.26.11 × darwin/arm64;
-cross-platform behavior is continuously validated by the CI matrix.
+Capturing the stack from `OnCatch` is tested on go1.21.13 and go1.26.11 (darwin/arm64); the CI
+matrix continuously verifies go1.21–go1.25 across linux/macos/windows.
 
 Stack capture stays on the caller's side because it costs far more than the recover itself. Relative
 cost of each method on top of a native `panic` + `recover` (single machine, darwin/arm64,
