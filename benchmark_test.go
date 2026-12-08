@@ -52,6 +52,16 @@ func BenchmarkDo_Panic(b *testing.B) {
 	}
 }
 
+func BenchmarkDo_PanicTyped(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		err := New().Try(func() error {
+			panic(42)
+		}).Catch(func(e error) {}).Do()
+		runtime.KeepAlive(err)
+	}
+}
+
 func BenchmarkDo_Full(b *testing.B) {
 	b.ReportAllocs()
 	testErr := errors.New("bench error")
