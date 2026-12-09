@@ -241,7 +241,7 @@ func TestTryCatchR_NilCatchNilFinally(t *testing.T) {
 func TestTryCatchR_CatchPanic(t *testing.T) {
 	finallyCalled := false
 
-	assert.Panics(t, func() {
+	assert.PanicsWithValue(t, "panic in catch", func() {
 		TryCatchR[int](
 			func() (int, error) {
 				return 0, errors.New("original error")
@@ -261,7 +261,7 @@ func TestTryCatchR_CatchPanic(t *testing.T) {
 func TestTryCatchR_CatchPanicAfterFnPanic(t *testing.T) {
 	finallyCount := 0
 
-	assert.Panics(t, func() {
+	assert.PanicsWithValue(t, "panic in catch", func() {
 		TryCatchR[int](
 			func() (int, error) {
 				panic("panic in fn")

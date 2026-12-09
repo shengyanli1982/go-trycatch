@@ -52,6 +52,17 @@ func BenchmarkDo_Panic(b *testing.B) {
 	}
 }
 
+// Typed = panic 值为非 error 类型（int，走 default 分支 stringError 转换路径），并非 typed error；名称保留以维持 M12 基线报告引用连续性。
+func BenchmarkDo_PanicTyped(b *testing.B) {
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		err := New().Try(func() error {
+			panic(42)
+		}).Catch(func(e error) {}).Do()
+		runtime.KeepAlive(err)
+	}
+}
+
 func BenchmarkDo_Full(b *testing.B) {
 	b.ReportAllocs()
 	testErr := errors.New("bench error")

@@ -59,7 +59,7 @@ func TryCatchR[T any](fn func() (T, error), catch func(error), finally func()) (
 			}
 		}
 		if err != nil && catch != nil {
-			catchPanicErr = catchGuard(catch, err)
+			catchPanicErr = guardErr(catch, err)
 		}
 		if finally != nil {
 			finally()

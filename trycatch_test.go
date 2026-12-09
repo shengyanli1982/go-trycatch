@@ -24,6 +24,7 @@ func TestTryCatchBlock_Do(t *testing.T) {
 		catchHandler   func(error)
 		finallyHandler func()
 		shouldPanic    bool
+		expectedPanic  any
 	}{
 		{
 			name: "No error",
@@ -56,8 +57,8 @@ func TestTryCatchBlock_Do(t *testing.T) {
 			finallyHandler: nil,
 		},
 		{
-			name:        "Finally function",
-			tryFunction: func() error { return nil },
+			name:         "Finally function",
+			tryFunction:  func() error { return nil },
 			catchHandler: nil,
 			finallyHandler: func() {
 				finallyCalled = true
@@ -81,6 +82,7 @@ func TestTryCatchBlock_Do(t *testing.T) {
 			},
 			finallyHandler: func() { finallyCalledNested = true },
 			shouldPanic:    true,
+			expectedPanic:  "panic in catch",
 		},
 		{
 			name: "Finally executes after panic",
@@ -172,7 +174,7 @@ func TestTryCatchBlock_Do(t *testing.T) {
 				Finally(testCase.finallyHandler)
 
 			if testCase.shouldPanic {
-				assert.Panics(t, func() { tryCatch.Do() })
+				assert.PanicsWithValue(t, testCase.expectedPanic, func() { tryCatch.Do() })
 				if testCase.name == "Nested panic in catch" {
 					assert.True(t, finallyCalledNested, "finally should run even when catch panics")
 				}
@@ -396,9 +398,7 @@ func TestTryCatchBlock_FinallyPanic(t *testing.T) {
 				panic("panic in finally")
 			})
 
-		assert.Panics(t, func() {
-			tryCatch.Do()
-		})
+		assert.PanicsWithValue(t, "panic in finally", func() { tryCatch.Do() })
 	})
 
 	t.Run("Finally panic with error in try", func(t *testing.T) {
@@ -412,9 +412,7 @@ func TestTryCatchBlock_FinallyPanic(t *testing.T) {
 				panic("panic in finally")
 			})
 
-		assert.Panics(t, func() {
-			tryCatch.Do()
-		})
+		assert.PanicsWithValue(t, "panic in finally", func() { tryCatch.Do() })
 	})
 
 	t.Run("Finally panic after catch panic", func(t *testing.T) {
@@ -429,9 +427,7 @@ func TestTryCatchBlock_FinallyPanic(t *testing.T) {
 				panic("panic in finally")
 			})
 
-		assert.Panics(t, func() {
-			tryCatch.Do()
-		})
+		assert.PanicsWithValue(t, "panic in finally", func() { tryCatch.Do() })
 	})
 }
 
@@ -471,7 +467,7 @@ func TestTryCatchBlock_Do_PanicWithErrorType(t *testing.T) {
 func TestTryCatchBlock_Reset_ClearsAllFields(t *testing.T) {
 	tc := New()
 	tc.name = "my-block"
-	tc.hooks = Hooks{OnTryStart: func() {}, OnTryEnd: func(error) {}, OnCatch: func(error){}, OnFinally: func(){}}
+	tc.hooks = Hooks{OnTryStart: func() {}, OnTryEnd: func(error) {}, OnCatch: func(error) {}, OnFinally: func() {}}
 	tc.ctx = context.Background()
 	tc.Try(func() error { return nil }).
 		Catch(func(error) {}).
